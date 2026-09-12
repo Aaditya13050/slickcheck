@@ -1,0 +1,30 @@
+# Rule 4: never commit these.
+data/
+runs/
+outputs/
+
+# Cloned upstream, not ours to version.
+external/dataset_DARTIS_2019/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+*.egg-info/
+.pytest_cache/
+
+# Notebooks
+.ipynb_checkpoints/
+
+# Model weights, wherever they land
+*.pt
+*.pth
+*.onnx
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
