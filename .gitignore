@@ -1,10 +1,13 @@
 # Rule 4: never commit these.
-data/
-runs/
-outputs/
+# The leading slash anchors each pattern to the repo root. Without it, "data/"
+# also matches src/data/ -- which silently hid every module in that package
+# from version control, while leaving the tree reporting "clean".
+/data/
+/runs/
+/outputs/
 
 # Cloned upstream, not ours to version.
-external/dataset_DARTIS_2019/
+/external/dataset_DARTIS_2019/
 
 # Python
 __pycache__/
