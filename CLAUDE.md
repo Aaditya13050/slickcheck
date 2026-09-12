@@ -67,6 +67,50 @@ for inference; if the window geometry ever diverges between training and
 inference, the detector is being evaluated on a distribution it was not
 trained on.
 
+## Inference preprocessing must match DARTIS
+Real-scene inference means nothing unless our preprocessing reproduces what the
+training patches went through. From ESSD 2025 Sect. 2.1, exactly:
+
+  Sentinel-1 Level-1 GRD, IW mode, VV polarisation ONLY. VH was excluded
+  because cross-polarised backscatter is noise-dominated.
+    1. border noise removal
+    2. thermal noise removal
+    3. radiometric calibration to sigma0
+    4. slice assembly, then multi-look with a factor of 2
+    5. sigma0 expressed in decibels
+    (steps 1-5 via the SNAP 8 Graph Processing Framework)
+    6. normalise to 0-255 with a sigmoid
+         I_N = 255 / (1 + exp(-(I - beta) / alpha))
+       beta = median of the preprocessed scene
+       alpha = 3 * standard deviation of the preprocessed scene
+    7. save as 8-bit JPG
+
+THERE IS NO SPECKLE FILTER. Multi-look x2 is the only speckle reduction in the
+whole chain. Adding a Lee or refined-Lee filter would be a mismatch, not an
+upgrade.
+
+THERE IS NO TERRAIN CORRECTION. Patches are in range-azimuth (radar) geometry,
+not map-projected. This rules out Google Earth Engine COPERNICUS/S1_GRD as a
+faithful source: it is terrain-corrected and reprojected to EPSG:4326. Use
+Level-1 GRD from the Copernicus Data Space Ecosystem instead.
+
+Note the published baseline in Sect. 5.1 was NOT trained on this normalisation
+-- the paper says those detectors used a different one from GDAL, and that
+normalisation may not explain their weak numbers. Match the sigmoid because it
+is what OUR training patches used, not because it is what they used.
+
+Useful property: the sigmoid uses the scene's own median and standard
+deviation. A constant dB offset moves the data and beta together and leaves
+sigma unchanged, so the normalised output is invariant to any GLOBAL
+calibration constant. Only the range-dependent part of the calibration LUT
+changes the result, which bounds how much an approximate calibration can hurt.
+
+Caveat to carry into every real-scene result: beta and alpha are whole-scene
+statistics. A scene with a large land fraction has its median and sigma pulled
+by land, which the mostly-open-sea DARTIS scenes did not suffer from. Kerala
+scenes with coastline are affected and their normalisation will differ from the
+training distribution for that reason alone.
+
 ## Non-negotiable rules
 
 1. SPLIT BY ACQUISITION PASS, ORDERED BY DATE. Never split randomly at patch
