@@ -110,6 +110,36 @@ Headline numbers:
 - false alarms per scene on the no-oil set, broken down by look-alike cluster
 - the same, later, on a hand-labelled Kerala test set
 
+## Operating threshold
+Confidence 0.20, IoU 0.50. Chosen on VALIDATION, never on test.
+
+Selection rule: take the highest-recall point whose false-alarm images stay
+under about 5% of the no-oil images. Recall is weighted above precision because
+the costs are not symmetric. A false alarm costs an analyst one look at a patch.
+A missed slick is a discharge that is never attributed and a ship that is never
+accused. Restraint still has to hold, which is exactly what the 5% cap enforces
+-- without it the rule degenerates to "set the threshold to zero".
+
+Validation sweep, 329 no-oil parent images, budget 16.4 images:
+  conf 0.15  R 0.670  P 0.561  21 FA images = 6.38%  -> REJECTED, over budget
+  conf 0.20  R 0.631  P 0.610  13 FA images = 3.95%  -> CHOSEN
+  conf 0.25  R 0.603  P 0.657  13 FA images = 3.95%  -> same cost, less recall
+Above 0.25 recall falls away steadily to buy precision the task does not need.
+
+Test at conf 0.20. Reported ONCE, never tuned against (rule 5):
+  precision 0.624   95% CI [0.572, 0.674]
+  recall    0.670   95% CI [0.616, 0.720]
+  F1        0.646
+  false-alarm images 15 / 399 = 3.76%
+  TP 211 (detn) / 207 (gt), FP 127, FN 102, over 309 ground-truth objects
+
+The threshold transferred cleanly rather than overfitting the validation split:
+val recall 0.631 -> test 0.670, val false alarms 3.95% -> test 3.76%. Both move
+in the right direction, which is what a threshold chosen on held-out data should
+do. Nothing was re-tuned after the test split was opened, and nothing may be.
+Any future threshold change is selected on val; test is re-reported only when
+the detector itself changes.
+
 ## Domain shift
 Training data is 2019 Mediterranean. Deployment target is the Kerala coast
 (chosen because the MSC Elsa 3 wreck, May 2025, gives a real validation case
