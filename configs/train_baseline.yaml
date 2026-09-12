@@ -14,8 +14,16 @@ imgsz: 640                 # Native size. Every image in the set is exactly
 
 epochs: 100
 patience: 20               # Stop if val mAP stalls for 20 epochs.
-batch: -1                  # Auto-size to ~60% VRAM. 6 GB card; see report for
-                           # what it settles on.
+batch: 5                   # Pinned, not -1. AutoBatch measured 5 on this 6 GB
+                           # card (3.58/6.00 G at 60% target). Batch 8 needs
+                           # 5.31 G and 16 needs 10.13 G, which OOMs outright.
+                           # Pinning keeps the run reproducible and stops
+                           # autobatch choosing differently just because a
+                           # browser happened to be holding VRAM at startup --
+                           # an OOM three hours in is not worth 20% throughput.
+                           # nbs=64 means ultralytics accumulates ~13 steps, so
+                           # the effective batch is ~65 and gradient statistics
+                           # are unaffected; only BatchNorm sees the small batch.
 workers: 8
 seed: 0
 deterministic: true
@@ -26,8 +34,17 @@ cache: false               # 4.3k 640x640 RGB frames would be ~5 GB in RAM.
 project: ../runs/detect
 name: baseline
 exist_ok: false
-plots: true
-val: true
+plots: true                # Curves and batch mosaics written to the run dir.
+val: true                  # Validate every epoch against the VAL split only.
+                           # The test split stays sealed (rule 5) -- it is used
+                           # only when split=test is passed deliberately.
+save: true                 # weights/best.pt and weights/last.pt are written
+                           # separately: best.pt tracks highest val fitness,
+                           # last.pt the most recent epoch. Never overwrite one
+                           # with the other.
+save_period: -1            # No extra periodic checkpoints; best+last suffice.
+# Per-epoch metrics land in <run>/results.csv, one row per epoch, written as
+# training proceeds -- so the curves survive even if the run is interrupted.
 
 # ---------------------------------------------------------------------------
 # Optimiser -- fine-tuning from COCO, so gentle.
@@ -74,8 +91,27 @@ copy_paste: 0.0            # ZERO. A pasted slick carries no wind shadow, no
 fliplr: 0.5                # Slicks have no canonical left-right orientation.
 flipud: 0.5                # Nor up-down. Unusual for photography, correct for
                            # nadir-looking radar.
-degrees: 180.0             # Full rotation. A slick's heading is set by wind and
-                           # current, which take every value over a year.
+degrees: 0.0               # ZERO -- and not because orientation matters. A
+                           # slick's heading is set by wind and current, so it
+                           # has no canonical orientation and rotation SHOULD be
+                           # free. It isn't, for two reasons.
+                           #
+                           # 1. Ultralytics stores axis-aligned boxes and takes
+                           #    the AABB of a rotated box. Rotation therefore
+                           #    inflates the label rather than turning it: a
+                           #    300x10 slick at 45 deg becomes a ~220x220 box
+                           #    that is almost entirely water. The worst damage
+                           #    lands on long thin slicks -- exactly the objects
+                           #    we care most about -- and teaches the detector
+                           #    that "oil" includes the sea around it.
+                           # 2. It fills 16.4% of the mean frame (max 35%,
+                           #    measured over 80 samples) with constant grey.
+                           #    Smooth region, hard edge: that is the oil
+                           #    signature itself, manufactured out of nothing.
+                           #
+                           # fliplr+flipud still give 4 orientations for free --
+                           # identity, H, V and 180 deg -- with no interpolation,
+                           # no padding and no label inflation.
 
 translate: 0.1             # Modest. Objects are already small and near edges;
                            # large shifts push them out of frame entirely.
