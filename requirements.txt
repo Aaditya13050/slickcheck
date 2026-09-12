@@ -1,1 +1,24 @@
-# Pinned once the baseline trains. Placeholder — nothing installed yet.
+# Pinned to the project .venv (Python 3.13, Windows x86_64).
+#
+# torch/torchvision MUST come from the PyTorch CUDA index. The plain PyPI
+# wheels resolve to a CPU-only build, which does not error -- it silently
+# trains on CPU and turns a one-hour run into an overnight one. The +cu128
+# local version tag is what distinguishes them.
+#
+#   python -m venv .venv
+#   .venv/Scripts/python -m pip install -r requirements.txt
+
+--extra-index-url https://download.pytorch.org/whl/cu128
+
+torch==2.11.0+cu128
+torchvision==0.26.0+cu128
+ultralytics==8.4.149
+
+pandas==3.0.5
+pillow==12.3.0
+numpy==2.5.2
+opencv-python==5.0.0.93
+PyYAML==6.0.3
+
+# Test runner (not needed to train).
+pytest==9.1.1

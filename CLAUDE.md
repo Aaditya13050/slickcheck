@@ -53,6 +53,20 @@ classical segmentation inside each detected box (adaptive threshold + region
 growing). That split is fine: the hard problem is oil vs look-alike, which the
 detector solves. Finding a dark blob's edge inside a trusted box is easy.
 
+## Tiling is shared between training prep and inference
+74 patches are larger than 640 px, up to 4964x4964. Letterboxing those to the
+network's 640 input would shrink a median 36 px slick below 5 px, so they are
+tiled into 640x640 windows with 20% overlap and the boxes remapped to window
+coordinates.
+
+The same thing happens at inference: a full Sentinel-1 scene is tiled at 640
+with overlap, each window is run through the detector, and the detections are
+mapped back to scene coordinates. It is one operation, so it is one
+implementation — src/detect/tile.py serves both. Do not write a second tiler
+for inference; if the window geometry ever diverges between training and
+inference, the detector is being evaluated on a distribution it was not
+trained on.
+
 ## Non-negotiable rules
 
 1. SPLIT BY ACQUISITION PASS, ORDERED BY DATE. Never split randomly at patch

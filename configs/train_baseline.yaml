@@ -1,0 +1,87 @@
+# Baseline detector config -- SIH26143 / Slick Check.
+# Consumed by src/detect/train.py, which passes these through to
+# ultralytics YOLO.train(). Every augmentation value is deliberate: this is
+# Sentinel-1 SAR, not photography, and most photographic augmentation is
+# actively harmful here.
+
+model: yolo11s.pt          # COCO-pretrained. Nano underfits 10-30 px low-contrast
+                           # objects; medium/large overfit ~2.9k training images.
+                           # Small is the balance point.
+data: ../data/yolo/data.yaml
+imgsz: 640                 # Native size. Every image in the set is exactly
+                           # 640x640 after tiling, so there is no resampling at
+                           # all -- the detector sees original pixels.
+
+epochs: 100
+patience: 20               # Stop if val mAP stalls for 20 epochs.
+batch: -1                  # Auto-size to ~60% VRAM. 6 GB card; see report for
+                           # what it settles on.
+workers: 8
+seed: 0
+deterministic: true
+amp: true                  # Mixed precision -- roughly halves activation memory,
+                           # which matters a lot on a 6 GB card.
+cache: false               # 4.3k 640x640 RGB frames would be ~5 GB in RAM.
+
+project: ../runs/detect
+name: baseline
+exist_ok: false
+plots: true
+val: true
+
+# ---------------------------------------------------------------------------
+# Optimiser -- fine-tuning from COCO, so gentle.
+# ---------------------------------------------------------------------------
+optimizer: AdamW
+lr0: 0.001                 # Low: we are adapting pretrained features to SAR,
+                           # not learning from scratch. A high LR here destroys
+                           # the pretrained edge/texture filters that transfer.
+lrf: 0.01                  # Final LR = lr0 * lrf.
+cos_lr: true
+momentum: 0.937            # beta1 for AdamW.
+weight_decay: 0.0005
+warmup_epochs: 3.0         # On. Large early gradients on a fresh detection head
+                           # would otherwise wreck the pretrained backbone.
+warmup_momentum: 0.8
+warmup_bias_lr: 0.1
+
+# ---------------------------------------------------------------------------
+# Augmentation -- SAR, not photography.
+# ---------------------------------------------------------------------------
+
+hsv_h: 0.0                 # Hue. ZERO. The data is single-channel; there is no
+                           # hue to speak of and shifting it is meaningless.
+hsv_s: 0.0                 # Saturation. ZERO, same reason.
+hsv_v: 0.0                 # Brightness. ZERO, and this is the important one.
+                           # Pixel brightness IS the measurement: backscatter
+                           # intensity, i.e. sea surface roughness. Oil is
+                           # detectable precisely because it damps capillary
+                           # waves and darkens. Jittering brightness teaches the
+                           # model that roughness is arbitrary, destroying the
+                           # one physical signal the whole task rests on.
+
+mosaic: 0.0                # ZERO. Stitching four images creates hard straight
+                           # seams that look exactly like slick boundaries, and
+                           # manufactures neighbourhoods impossible in a real
+                           # scene. We want the model to learn that a dark
+                           # region's CONTEXT is what separates oil from a
+                           # look-alike; mosaic fabricates false context.
+mixup: 0.0                 # ZERO. Blending two scenes produces backscatter
+                           # values that no sea surface can produce.
+copy_paste: 0.0            # ZERO. A pasted slick carries no wind shadow, no
+                           # wake, none of the surrounding physics.
+
+fliplr: 0.5                # Slicks have no canonical left-right orientation.
+flipud: 0.5                # Nor up-down. Unusual for photography, correct for
+                           # nadir-looking radar.
+degrees: 180.0             # Full rotation. A slick's heading is set by wind and
+                           # current, which take every value over a year.
+
+translate: 0.1             # Modest. Objects are already small and near edges;
+                           # large shifts push them out of frame entirely.
+scale: 0.2                 # LOW, deliberately. Default 0.5 would shrink a p5
+                           # box of 10x11 px toward 5 px, below what the stride-8
+                           # head can resolve. Range stays [0.8, 1.2].
+shear: 0.0                 # Radar geometry does not shear.
+perspective: 0.0           # Nor is there perspective in a ground-range product.
+erasing: 0.0               # Occluding a slick teaches nothing useful.
